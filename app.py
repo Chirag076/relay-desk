@@ -251,7 +251,8 @@ def main():
     thread = Thread(target=worker, args=(store, stop, mock_origin, mock_secret), daemon=True)
     thread.start()
     try:
-        serve(app, host=bind, port=port, threads=16, channel_timeout=15)
+        serve(app, host=bind, port=port, threads=16, channel_timeout=15,
+              max_request_body_size=app.config["MAX_CONTENT_LENGTH"])
     finally:
         stop.set()
         thread.join()
@@ -260,5 +261,6 @@ def main():
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     main()
+
 
 
