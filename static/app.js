@@ -34,6 +34,10 @@ function notice(message, error = false) {
   byId("notice").toggleAttribute("data-error", error);
 }
 
+function historyStatus(message) {
+  byId("history-status").textContent = message;
+}
+
 async function api(path, body) {
   const options = body === undefined ? {} : {
     method: "POST",
@@ -63,9 +67,15 @@ function destinationCard(key, destination) {
   const delivered = destination.counts.delivered || 0;
   const card = el("article", undefined, "destination" + (failed ? " attention" : ""));
   const heading = el("div", undefined, "destination-head");
-  heading.append(el("h3", destination.name), el("span", failed ? failed + " need recovery" : "No exhausted deliveries",
-    "badge " + (failed ? "exhausted" : "delivered")));
-  card.append(heading, el("p", delivered + " delivered · " + pending + " pending", "subtle"));
+  const label = failed ? "Needs recovery" : pending ? "Delivery pending" : delivered ? "All delivered" : "Waiting for events";
+  heading.append(el("h3", destination.name), el("span", label, "badge " + (failed ? "exhausted" : pending ? "pending" : delivered ? "delivered" : "")));
+  const counts = el("dl", undefined, "counts");
+  for (const [count, description] of [[delivered, "Delivered"], [pending, "Pending"], [failed, "Exhausted"]]) {
+    const entry = el("div");
+    entry.append(el("dt", description), el("dd", count));
+    counts.append(entry);
+  }
+  card.append(heading, counts);
   if (failed) card.append(el("p", "Oldest outstanding event: " + timestamp(destination.oldest), "subtle"));
   const controls = el("div", undefined, "controls");
   if (destination.mode !== null) {
@@ -207,7 +217,7 @@ byId("previous").addEventListener("click", () => { offset = Math.max(0, offset -
 byId("next").addEventListener("click", () => { offset += 25; refresh(); });
 const retryStripe = action("Send original webhook again", async () => {
   const result = await api("/api/demo/stripe/retry/" + missedStripeId, {});
-  notice("Stripe webhook acknowledged as event " + result.id.slice(0, 8) + ".");
+  historyStatus("Stripe webhook acknowledged as event " + result.id.slice(0, 8) + ".");
   await refresh();
 });
 retryStripe.hidden = true;
@@ -216,12 +226,12 @@ byId("history-controls").append(
     const result = await api("/api/demo/stripe/missed", {});
     missedStripeId = result.provider_id;
     retryStripe.hidden = false;
-    notice("Payment saved in fake Stripe history. No webhook sent.");
+    historyStatus("Payment saved in fake Stripe history. No webhook sent.");
   }),
   action("Check Stripe history", async () => {
     const result = await api("/api/demo/stripe/check", {});
-    notice(result.checked ? "Stripe history checked. Open the event log to inspect the recovered payment." :
-      "Stripe history is up to date.");
+    historyStatus(result.checked ? "Stripe history checked. Look for “Recovered from Stripe” in the event log." :
+      "Stripe history is up to date. Check the event log for recovered payments.");
     offset = 0;
     await refresh();
   }),

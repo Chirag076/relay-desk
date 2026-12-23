@@ -11,7 +11,7 @@
   <header class="top"><div class="masthead"><span class="mark" aria-hidden="true">↳</span> Relay Desk</div><span class="environment">Webhook recovery</span></header>
   <main>
     <div class="intro">
-      <div><h1>Delivery desk</h1><p>See what arrived, what got through, and what needs a retry.</p></div>
+      <div><h1>Delivery desk</h1><p>Track webhook deliveries and recover missed events.</p></div>
       <form id="sample"><label class="sr-only" for="source">Sample provider</label>
         <select id="source"><option value="stripe">Stripe</option><option value="shopify">Shopify</option><option value="github">GitHub</option></select>
         <button class="primary">Send sample event</button>
@@ -22,10 +22,13 @@
       <h2 id="destinations-title">Destinations</h2>
       <div id="destinations" class="destinations"><p>Loading destinations…</p></div>
     </section>
-    <section class="activity history" aria-labelledby="stripe-history-title">
-      <h2 id="stripe-history-title">Stripe recovery demo</h2>
-      <p class="subtle">Save a payment in fake Stripe history without delivering its webhook. Relay Desk checks that history on startup and every 15 seconds.</p>
+    <section class="history" aria-labelledby="stripe-history-title">
+      <div>
+        <h2 id="stripe-history-title">Stripe recovery demo</h2>
+        <p class="subtle">Create a fake payment that Relay Desk misses, then find it in Stripe history.</p>
+      </div>
       <div id="history-controls" class="controls"></div>
+      <p id="history-status" class="history-status" role="status">History is checked on startup and every 15 seconds.</p>
     </section>
     <section class="activity" aria-labelledby="activity-title">
       <div class="section-head"><h2 id="activity-title">Event log</h2><span id="range"></span></div>
