@@ -40,8 +40,9 @@ LEASE_SECONDS = 30
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, retry_delays=None):
         self.path = path
+        self.retry_delays = RETRY_DELAYS if retry_delays is None else retry_delays
         with closing(self.connect()) as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
@@ -126,8 +127,8 @@ class Store:
             state, run_at = "delivered", now
             if not delivered:
                 state = "exhausted"
-                if previous < len(RETRY_DELAYS):
-                    state, run_at = "pending", now + RETRY_DELAYS[previous]
+                if previous < len(self.retry_delays):
+                    state, run_at = "pending", now + self.retry_delays[previous]
             db.execute("""
                 UPDATE attempts SET outcome = ?, finished_at = ?, status_code = ?,
                     response_preview = ? WHERE id = ?
@@ -145,3 +146,4 @@ class Store:
                 WHERE state = 'exhausted' AND destination_id = ?
                 AND (? IS NULL OR id = ?)
             """, (time(), destination_id, delivery_id, delivery_id)).rowcount
+

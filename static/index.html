@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Relay Desk · Webhook recovery</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top"><div class="masthead"><span class="mark" aria-hidden="true">↳</span> Relay Desk</div><span class="environment">Webhook recovery</span></header>
+  <main>
+    <div class="intro">
+      <div><h1>Delivery desk</h1><p>See what arrived, what got through, and what needs a retry.</p></div>
+      <form id="sample"><label class="sr-only" for="source">Sample provider</label>
+        <select id="source"><option value="stripe">Stripe</option><option value="shopify">Shopify</option><option value="github">GitHub</option></select>
+        <button class="primary">Send sample event</button>
+      </form>
+    </div>
+    <div id="notice" role="status"></div>
+    <section aria-labelledby="destinations-title">
+      <h2 id="destinations-title">Destinations</h2>
+      <div id="destinations" class="destinations"><p>Loading destinations…</p></div>
+    </section>
+    <section class="activity" aria-labelledby="activity-title">
+      <div class="section-head"><h2 id="activity-title">Event log</h2><span id="range"></span></div>
+      <div id="events"><p class="empty">Loading events…</p></div>
+      <nav aria-label="Event pages"><button id="previous" disabled>Previous</button><button id="next" disabled>Next</button></nav>
+    </section>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-head"><h2 id="detail-title">Event details</h2><form method="dialog"><button autofocus>Close</button></form></div>
+    <div id="detail-content"></div>
+  </dialog>
+</body>
+</html>
