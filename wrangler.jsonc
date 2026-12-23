@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "relay-desk-demo",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./static", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "RelayDesk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayDesk"] }],
+  "triggers": { "crons": ["* * * * *"] }
+}

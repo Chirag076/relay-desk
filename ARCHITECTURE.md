@@ -26,3 +26,7 @@ The synthetic Stripe history lives in a separate database that can receive payme
 A destination can hold two claims while the worker has eight slots. The number of configured destinations is two. A slow receiver uses its own two slots and does not consume the healthy receiver’s slots. HTTP redirects are treated as failures and the demo uses a two-second socket inactivity timeout.
 
 At 100× traffic, SQLite’s single writer and the shared process become bottlenecks. Move the same event/delivery transaction into Postgres, index due jobs by destination and schedule time, scale independently claimed workers, and add retention and backlog alarms before raising intake limits.
+
+## Hosted demo
+
+Cloudflare serves the same dashboard. Separate Durable Object instances hold the relay queue and fake Stripe history. The queue's SQLite transaction saves the provider ID, event and destination jobs before acknowledgement. An alarm wakes the queue for due work. The fake Stripe instance schedules a reconciliation after a missed payment, with a one-minute Cron Trigger as a fallback. The hosted adapter uses simulated receivers with a two-second timeout and two active claims per receiver. The Python app remains the standalone option with configurable receiver URLs.

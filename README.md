@@ -53,6 +53,12 @@ Run the queue and HTTP integration tests with:
 
 ## Deployment and limits
 
+The hosted demo runs on Cloudflare Workers with SQLite-backed Durable Objects. It uses the same dashboard and synthetic receivers. Alarms wake the delivery queue when work is due and schedule a history check after a simulated missed payment. A one-minute Cron Trigger provides a second way to resume history checks. The live app requires demo credentials. Keep them out of source control.
+
+To deploy this version to your own Workers account, create a secrets file with `DEMO_PASSWORD` and `INGRESS_TOKEN`, then run `npx wrangler deploy --secrets-file <path>`. The configuration enables a workers.dev URL and creates an isolated SQLite-backed Durable Object namespace.
+
+Run `python cloudflare/verify_live.py <https-url> <secrets-file>` against a test deployment to verify burst intake, isolation, replay, timeout recovery, and recovery from fake Stripe history. The check creates synthetic events.
+
 Use one Railway Docker service with a volume mounted at /data, DB_PATH=/data/events.sqlite3, DEMO_FAST_RETRIES=1, and serverless sleeping disabled. Set a stable PORT, set both credentials, and generate an HTTPS domain. The worker runs in the same process as the web server. A second replica cannot share this SQLite deployment safely across hosts.
 
 Authentication and intake are demo-level. Provider signature validation, provider event deduplication, retention, alert integrations, and backup restore are outside this scope. Built-in intake uses a bearer token and expects synthesized payloads. Delivery is at least once. Receivers should deduplicate on X-Event-ID.
