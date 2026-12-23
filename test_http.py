@@ -58,6 +58,7 @@ class HttpRecoveryTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             self.api("/hooks/stripe", {})
         self.assertEqual(error.exception.code, 401)
+        error.exception.close()
         self.api("/api/destinations/orders/mode", {"mode": "fail"}, control)
         started = time.monotonic()
         with ThreadPoolExecutor(max_workers=16) as pool:
@@ -96,3 +97,4 @@ class HttpRecoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
