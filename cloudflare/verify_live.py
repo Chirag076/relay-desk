@@ -53,7 +53,8 @@ def statuses(event_id):
 
 
 assert api("/healthz", headers={}) == {"status": "ok"}
-api("/", headers={}, expected=401)
+assert "Open the demo" in api("/", headers={})
+api("/api/events", headers={}, expected=401)
 assert "Delivery desk" in api("/")
 api("/app.js")
 api("/style.css")

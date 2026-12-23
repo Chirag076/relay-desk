@@ -13,3 +13,4 @@
 .badge.pending{background:#f3ebd6;color:#715715}
 h2{line-height:1.25}
 @media(max-width:540px){.history{padding:14px}.destination{padding:13px}.history .controls button{font-size:.9rem}}
+.sign-in{max-width:480px;padding-top:56px}.sign-in h1{font-size:3rem}.sign-in p{color:var(--muted)}.sign-in form{display:grid;gap:10px;margin-top:22px;padding:18px;background:var(--white);border:1px solid var(--line);border-radius:9px}.sign-in input{font:inherit;padding:9px 12px;border:1px solid #aeb9ad;border-radius:6px}.sign-in input:focus-visible{outline:3px solid #39795b;outline-offset:3px}.sign-in .sign-in-error{color:var(--rust)}

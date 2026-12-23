@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { hasSession, loginPage, signIn } from "./login.js";
 import { destinations, fixture, json, leaseMs, providerId, retryDelays, schema, sources } from "./model.js";
 
 const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
@@ -289,20 +290,33 @@ function headerMatches(provided, expected) {
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     const auth = request.headers.get("Authorization") || "";
     if (!env.DEMO_PASSWORD || !env.INGRESS_TOKEN) return json({ error: "Demo credentials are being configured." }, 503);
     let response;
-    if (path === "/healthz" && request.method === "GET") {
+    if (path === "/style.css" && request.method === "GET") {
+      response = await env.ASSETS.fetch(request);
+    } else if (path === "/login" && request.method === "GET") {
+      response = loginPage();
+    } else if (path === "/login" && request.method === "POST") {
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin) return json({ error: "Invalid sign-in origin." }, 403);
+      const body = await readPayload(request);
+      const password = body && new URLSearchParams(new TextDecoder().decode(body)).get("password");
+      response = password && headerMatches(password, env.DEMO_PASSWORD)
+        ? await signIn(env.DEMO_PASSWORD) : loginPage(true);
+    } else if (path === "/healthz" && request.method === "GET") {
       response = await env.DESK.getByName("relay").fetch(request);
     } else if (path.startsWith("/hooks/")) {
       if (!headerMatches(auth, "Bearer " + env.INGRESS_TOKEN)) return json({ error: "Unauthorized." }, 401);
       response = await env.DESK.getByName("relay").fetch(request);
     } else {
-      if (!headerMatches(auth, "Basic " + btoa("demo:" + env.DEMO_PASSWORD))) {
-        return new Response("Sign in to open the demo.", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Relay Desk"' } });
-      }
-      if (path.startsWith("/api/")) {
+      const authorized = headerMatches(auth, "Basic " + btoa("demo:" + env.DEMO_PASSWORD))
+        || await hasSession(request, env.DEMO_PASSWORD, headerMatches);
+      if (!authorized) {
+        response = path === "/" && request.method === "GET" ? loginPage() : json({ error: "Sign in to open the demo." }, 401);
+      } else if (path.startsWith("/api/")) {
         if (request.method === "POST" && request.headers.get("X-Dashboard-Action") !== "1") {
           return json({ error: "Dashboard action required." }, 403);
         }
@@ -314,7 +328,7 @@ export default {
     const outgoing = new Response(response.body, response);
     outgoing.headers.set("Cache-Control", "no-store");
     outgoing.headers.set("X-Content-Type-Options", "nosniff");
-    outgoing.headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    outgoing.headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     return outgoing;
   },
   async scheduled(_event, env) {
