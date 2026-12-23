@@ -55,7 +55,7 @@ Run the queue and HTTP integration tests with:
 
 The hosted demo runs on Cloudflare Workers with SQLite-backed Durable Objects. It uses the same dashboard and synthetic receivers. Alarms wake the delivery queue when work is due and schedule a history check after a simulated missed payment. A one-minute Cron Trigger provides a second way to resume history checks. The live app requires demo credentials. Keep them out of source control.
 
-To deploy this version to your own Workers account, create a secrets file with `DEMO_PASSWORD` and `INGRESS_TOKEN`, then run `npx wrangler deploy --secrets-file <path>`. The configuration enables a workers.dev URL and creates an isolated SQLite-backed Durable Object namespace.
+To deploy this version to your own Workers account, replace or remove the custom domain in `wrangler.jsonc`, create a secrets file with `DEMO_PASSWORD` and `INGRESS_TOKEN`, then run `npx wrangler deploy --secrets-file <path>`. The configuration enables a workers.dev URL and creates an isolated SQLite-backed Durable Object namespace.
 
 Run `python cloudflare/verify_live.py <https-url> <secrets-file>` against a test deployment to verify burst intake, isolation, replay, timeout recovery, and recovery from fake Stripe history. The check creates synthetic events.
 
