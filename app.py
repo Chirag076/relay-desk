@@ -16,6 +16,7 @@ from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from waitress import serve
 
 from store import Store
+from stripe_history import StripeHistory, payment_event
 
 
 DESTINATIONS = {"orders": "Order fulfillment", "ledger": "Finance ledger"}
@@ -70,7 +71,17 @@ def worker(store, stop, mock_origin, mock_secret):
             stop.wait(0.05)
 
 
-def create_app(store, password="", ingress_token="", mock_secret="", targets=None):
+def reconcile_stripe(store, history, stop):
+    while not stop.is_set():
+        try:
+            if history.reconcile(store) == 100:
+                continue
+        except Exception:
+            logging.exception("Stripe history check failed")
+        stop.wait(15)
+
+
+def create_app(store, password="", ingress_token="", mock_secret="", targets=None, *, history):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
     targets = targets or {}
@@ -133,15 +144,41 @@ def create_app(store, password="", ingress_token="", mock_secret="", targets=Non
         if source not in SAMPLES:
             abort(404)
         payload = request.get_data()
-        return {"id": store.accept(source, payload, request.content_type or "application/octet-stream")}, 202
+        provider_id = None
+        if source == "stripe":
+            event = request.get_json(silent=True)
+            if isinstance(event, dict):
+                candidate = event.get("id")
+                if isinstance(candidate, str) and candidate.startswith("evt_") and 4 < len(candidate) <= 255:
+                    provider_id = candidate
+        return {"id": store.accept(source, payload, request.content_type or "application/octet-stream",
+                                   provider_id=provider_id)}, 202
 
     @app.post("/api/sample/<source>")
     def sample(source):
         if source not in SAMPLES:
             abort(404)
+        if source == "stripe":
+            event = payment_event()
+            return {"id": store.accept(source, json.dumps(event).encode(), provider_id=event["id"])}, 202
         event, example = SAMPLES[source]
         body = json.dumps({"type": event, "id": "evt_" + uuid4().hex[:12], "data": example}).encode()
         return {"id": store.accept(source, body)}, 202
+
+    @app.post("/api/demo/stripe/missed")
+    def missed_stripe_event():
+        return {"provider_id": history.record()["id"]}, 201
+
+    @app.post("/api/demo/stripe/check")
+    def check_stripe_history():
+        return {"checked": history.reconcile(store)}
+
+    @app.post("/api/demo/stripe/retry/<provider_id>")
+    def retry_stripe_event(provider_id):
+        payload = history.get(provider_id)
+        if payload is None:
+            abort(404)
+        return {"id": store.accept("stripe", payload, provider_id=provider_id)}, 202
 
     @app.get("/api/events")
     def events():
@@ -150,16 +187,19 @@ def create_app(store, password="", ingress_token="", mock_secret="", targets=Non
             abort(400)
         with closing(store.connect()) as db:
             rows = db.execute("""
-                SELECT e.id, e.source, e.received_at, d.destination_id, d.state, d.run_at
+                SELECT e.id, e.source, e.received_at, d.destination_id, d.state, d.run_at,
+                       p.provider_id, p.recovered
                 FROM (SELECT id, source, received_at FROM events
                       ORDER BY received_at DESC, id DESC LIMIT 26 OFFSET ?) e
                 JOIN deliveries d ON d.event_id = e.id
+                LEFT JOIN provider_events p ON p.event_id = e.id
                 ORDER BY e.received_at DESC, e.id DESC, d.destination_id
             """, (offset,))
             items = {}
             for row in rows:
                 item = items.setdefault(row["id"], {
                     "id": row["id"], "source": row["source"], "received_at": row["received_at"],
+                    "provider_id": row["provider_id"], "recovered": bool(row["recovered"]),
                     "deliveries": [],
                 })
                 item["deliveries"].append(dict(destination=row["destination_id"], state=row["state"],
@@ -183,7 +223,10 @@ def create_app(store, password="", ingress_token="", mock_secret="", targets=Non
     @app.get("/api/events/<event_id>")
     def event_detail(event_id):
         with closing(store.connect()) as db:
-            event = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+            event = db.execute("""
+                SELECT e.*, p.provider_id, COALESCE(p.recovered, 0) AS recovered
+                FROM events e LEFT JOIN provider_events p ON p.event_id = e.id WHERE e.id = ?
+            """, (event_id,)).fetchone()
             if event is None:
                 abort(404)
             deliveries = db.execute(
@@ -235,6 +278,10 @@ def main():
     if bind != "127.0.0.1" and (not password or not token):
         raise SystemExit("Set DEMO_PASSWORD and INGRESS_TOKEN before binding publicly.")
     path = Path(os.environ.get("DB_PATH", "events.sqlite3"))
+    history_path = Path(os.environ.get("STRIPE_HISTORY_PATH", path.with_name("stripe-history.sqlite3")))
+    if path.resolve() == history_path.resolve():
+        raise SystemExit("The fake Stripe history needs its own database file.")
+    history = StripeHistory(history_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     store = Store(path, retry_delays=(2, 5, 10) if os.environ.get("DEMO_FAST_RETRIES") == "1" else None)
     mock_secret = uuid4().hex
@@ -245,17 +292,20 @@ def main():
     for source in SAMPLES:
         for key in DESTINATIONS:
             store.route(source, key, targets.get(key, f"http://127.0.0.1:{port}/receiver/{key}"))
-    app = create_app(store, password, token, mock_secret, targets)
+    app = create_app(store, password, token, mock_secret, targets, history=history)
     mock_origin = f"http://127.0.0.1:{port}/receiver/"
     stop = Event()
     thread = Thread(target=worker, args=(store, stop, mock_origin, mock_secret), daemon=True)
+    reconciliation = Thread(target=reconcile_stripe, args=(store, history, stop), daemon=True)
     thread.start()
+    reconciliation.start()
     try:
         serve(app, host=bind, port=port, threads=16, channel_timeout=15,
               max_request_body_size=app.config["MAX_CONTENT_LENGTH"])
     finally:
         stop.set()
         thread.join()
+        reconciliation.join()
 
 
 if __name__ == "__main__":

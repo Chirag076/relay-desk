@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS attempts (
 CREATE INDEX IF NOT EXISTS attempt_history ON attempts(delivery_id, started_at);
 CREATE UNIQUE INDEX IF NOT EXISTS one_live_attempt
     ON attempts(delivery_id) WHERE outcome = 'running';
+CREATE TABLE IF NOT EXISTS provider_events (
+    source TEXT NOT NULL, provider_id TEXT NOT NULL,
+    event_id TEXT NOT NULL REFERENCES events(id), recovered INTEGER NOT NULL,
+    PRIMARY KEY (source, provider_id), UNIQUE (event_id)
+);
+CREATE TABLE IF NOT EXISTS recovery_checkpoints (
+    source TEXT PRIMARY KEY, position INTEGER NOT NULL
+);
 """
 
 RETRY_DELAYS = (5, 30, 120, 600, 1200)
@@ -62,11 +70,28 @@ class Store:
             """, (destination_id, url))
             db.execute("INSERT OR IGNORE INTO routes VALUES (?, ?)", (source, destination_id))
 
-    def accept(self, source, payload, content_type="application/json"):
+    def accept(self, source, payload, content_type="application/json", *,
+               provider_id=None, recovery_position=None):
         event_id, now = uuid4().hex, time()
         with closing(self.connect()) as db, db:
+            if provider_id is not None:
+                db.execute("BEGIN IMMEDIATE")
+                existing = db.execute("""
+                    SELECT event_id FROM provider_events WHERE source = ? AND provider_id = ?
+                """, (source, provider_id)).fetchone()
+                if recovery_position is not None:
+                    db.execute("""
+                        INSERT INTO recovery_checkpoints VALUES (?, ?)
+                        ON CONFLICT(source) DO UPDATE SET
+                            position = MAX(recovery_checkpoints.position, excluded.position)
+                    """, (source, recovery_position))
+                if existing:
+                    return existing["event_id"]
             db.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?)",
                        (event_id, source, payload, content_type, now))
+            if provider_id is not None:
+                db.execute("INSERT INTO provider_events VALUES (?, ?, ?, ?)",
+                           (source, provider_id, event_id, int(recovery_position is not None)))
             targets = db.execute("""
                 SELECT d.id, d.url FROM routes r JOIN destinations d
                 ON r.destination_id = d.id WHERE r.source = ?
@@ -78,6 +103,13 @@ class Store:
                 VALUES (?, ?, ?, ?, ?)
             """, [(uuid4().hex, event_id, target["id"], target["url"], now) for target in targets])
         return event_id
+
+    def checkpoint(self, source):
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT position FROM recovery_checkpoints WHERE source = ?", (source,)
+            ).fetchone()
+            return row["position"] if row else 0
 
     def claim(self, now=None, per_destination=2):
         now = time() if now is None else now

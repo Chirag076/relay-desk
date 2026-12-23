@@ -8,6 +8,7 @@ let offset = 0;
 let loading = false;
 let names = {};
 let latest;
+let missedStripeId;
 
 function el(tag, value, className) {
   const node = document.createElement(tag);
@@ -108,6 +109,7 @@ function eventRow(event) {
   button.id = "event-" + event.id;
   button.setAttribute("aria-label", "Inspect " + button.textContent + " event " + event.id.slice(0, 8));
   meta.append(button, el("code", event.id.slice(0, 8)), el("small", timestamp(event.received_at)));
+  if (event.recovered) meta.append(el("span", "Recovered from Stripe", "badge delivered"));
   const states = el("div", undefined, "statuses");
   for (const delivery of event.deliveries) {
     states.append(el("span", names[delivery.destination] + " · " + labels[delivery.state], "badge " + delivery.state));
@@ -153,6 +155,12 @@ async function showEvent(id) {
   const focusedRefresh = document.activeElement?.id === refreshDetail.id;
   content.replaceChildren(el("code", entry.id), el("p", (providers[entry.source] || entry.source) + " · " + timestamp(entry.received_at), "subtle"),
     payload, status, refreshDetail);
+  if (entry.provider_id) {
+    content.insertBefore(el("p", "Provider event " + entry.provider_id, "provider-id subtle"), payload);
+  }
+  if (entry.recovered) {
+    content.insertBefore(el("span", "Recovered from Stripe history", "badge delivered"), payload);
+  }
   for (const delivery of entry.deliveries) {
     const section = el("section", undefined, "delivery");
     section.append(el("h3", names[delivery.destination_id]), el("code", delivery.url),
@@ -197,5 +205,27 @@ byId("sample").addEventListener("submit", async (event) => {
 });
 byId("previous").addEventListener("click", () => { offset = Math.max(0, offset - 25); refresh(); });
 byId("next").addEventListener("click", () => { offset += 25; refresh(); });
+const retryStripe = action("Send original webhook again", async () => {
+  const result = await api("/api/demo/stripe/retry/" + missedStripeId, {});
+  notice("Stripe webhook acknowledged as event " + result.id.slice(0, 8) + ".");
+  await refresh();
+});
+retryStripe.hidden = true;
+byId("history-controls").append(
+  action("Create missed payment", async () => {
+    const result = await api("/api/demo/stripe/missed", {});
+    missedStripeId = result.provider_id;
+    retryStripe.hidden = false;
+    notice("Payment saved in fake Stripe history. No webhook sent.");
+  }),
+  action("Check Stripe history", async () => {
+    const result = await api("/api/demo/stripe/check", {});
+    notice(result.checked ? "Stripe history checked. Open the event log to inspect the recovered payment." :
+      "Stripe history is up to date.");
+    offset = 0;
+    await refresh();
+  }),
+  retryStripe,
+);
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 1750);

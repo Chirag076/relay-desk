@@ -17,6 +17,21 @@ Open http://127.0.0.1:8080. Set **Order fulfillment** to **Fail (503)**, then cl
 
 For HTTP intake, POST a synthetic payload to /hooks/stripe, /hooks/shopify, or /hooks/github. The response is HTTP 202 with an event ID after the database transaction commits. When INGRESS_TOKEN is set, send Authorization: Bearer followed by the token.
 
+## Recover a webhook Relay Desk never received
+
+Under **Stripe recovery demo**, click **Create missed payment**. The payment goes into fake Stripe's separate database without sending a webhook. Click **Check Stripe history** or wait for the automatic check. Open the event marked **Recovered from Stripe**, then click **Send original webhook again**. Relay Desk returns the same event ID and keeps one delivery per receiver.
+
+To show a real Relay Desk process outage, stop the server with Ctrl+C, then run:
+
+```powershell
+.\.venv\Scripts\python stripe_history.py
+.\.venv\Scripts\python app.py
+```
+
+The first command creates a payment with the server offline. After the second command, the startup check imports that payment from the separate history database. If you set STRIPE_HISTORY_PATH or a custom DB_PATH, pass the same history path to the first command using `--db`.
+
+The importer is a local simulation of a provider history API. It requires no Stripe account. Existing synthetic Stripe requests with a top-level `evt_...` event ID participate in deduplication. Older records without a recorded provider ID remain visible and retain their delivery history.
+
 Run the queue and HTTP integration tests with:
 
 ```powershell
@@ -30,6 +45,7 @@ Run the queue and HTTP integration tests with:
 | PORT | HTTP port. Default 8080. Keep stable across restarts because queued deliveries retain their original URL. |
 | BIND | Listening address. Default 127.0.0.1. Docker uses 0.0.0.0. |
 | DB_PATH | SQLite file. Defaults to events.sqlite3. Use a mounted persistent volume in deployment. |
+| STRIPE_HISTORY_PATH | Independent fake Stripe database. Defaults to stripe-history.sqlite3 beside DB_PATH. |
 | DEMO_PASSWORD | Dashboard Basic auth password. Username is demo. Required for public binding. |
 | INGRESS_TOKEN | Bearer token for intake. Required for public binding. |
 | DEMO_FAST_RETRIES | Set to 1 for retries after 2, 5 and 10 seconds. Default delays are 5, 30, 120, 600 and 1200 seconds. |
