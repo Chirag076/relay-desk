@@ -1,0 +1,7 @@
+.git
+ai
+__pycache__
+*.sqlite3*
+.env
+.venv
+demo

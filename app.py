@@ -67,7 +67,7 @@ def worker(store, stop, mock_origin, mock_secret):
                     running.add(pool.submit(run_delivery, store, job, mock_origin, mock_secret))
             except Exception:
                 logging.exception("Delivery worker iteration failed")
-            stop.wait(0.25)
+            stop.wait(0.05)
 
 
 def create_app(store, password="", ingress_token="", mock_secret="", targets=None):
@@ -260,4 +260,5 @@ def main():
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     main()
+
 
